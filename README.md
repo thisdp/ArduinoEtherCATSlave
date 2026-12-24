@@ -7,6 +7,7 @@ EtherCAT slave controller **HAL** for Arduino: a chip independent front-end
 ## Layering
 
 ```
+AX58100_HAL ax58100;            // chip driver (constructed first)
 ArduinoEtherCAT esc(ax58100);     // what the application uses
         │  forwards every call
         ▼
@@ -27,19 +28,18 @@ LAN9252_HAL      // chip driver: LAN9252 over SPI (src/HAL/LAN9252_HAL.*)
 
 ## Install
 
-Copy the `ArduinoEtherCAT` folder into your sketchbook's `libraries`
+Copy the `ArduinoEtherCATSlave` folder into your sketchbook's `libraries`
 directory (or install the zip through the Library Manager).
 
 ## Minimal usage
 
-The `AX58100_HAL` can be configured in three ways; pick one and then wrap it
-in `ArduinoEtherCAT`:
+`AX58100_HAL` can be configured in three ways.  In every case declare the HAL
+object first, then wrap it in `ArduinoEtherCAT` — that is the object the
+application uses.
 
 ```cpp
 #include <ArduinoEtherCAT.h>
 #include <HAL/AX58100_HAL.h>
-
-ArduinoEtherCAT esc(ax58100);      // same in all three cases
 ```
 
 ### 1. Config struct
@@ -58,7 +58,8 @@ static AX58100_HAL::Config makeConfig() {
   return c;
 }
 
-AX58100_HAL ax58100{makeConfig()};
+AX58100_HAL ax58100{makeConfig()};     // 1) the HAL object first ...
+ArduinoEtherCAT esc(ax58100);         // 2) ... then the EtherCAT object
 ```
 
 ### 2. Pin list
@@ -67,6 +68,7 @@ AX58100_HAL ax58100{makeConfig()};
 // bus, SCK, MOSI, MISO, CS,
 //      [IRQ, SYNC0, SYNC1, RSTn, EEP_DONE] = -1, [clockHz] = 4000000
 AX58100_HAL ax58100(&SPI, 5, 21, 20, 22, 7, 10, 9, 4, 13, 4000000);
+ArduinoEtherCAT esc(ax58100);
 ```
 
 ### 3. Default construct, configure before `begin()`
