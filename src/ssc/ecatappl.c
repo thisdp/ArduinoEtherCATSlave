@@ -128,7 +128,7 @@ V4.00 APPL 6: The main function was split in MainInit and MainLoop
 #include "SSC-Device.h"
 
 
-#include "../ssc_bsp.h"
+#include "ssc_bsp.h"
 /*--------------------------------------------------------------------------------------
 ------
 ------    local Types and Defines

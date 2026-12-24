@@ -190,7 +190,7 @@ V4.00 ECAT 7: The return values for the AL-StatusCode were changed to UINT16
 
 
 #include "SSC-Device.h"
-#include "../ssc_bsp.h"
+#include "ssc_bsp.h"
 /*--------------------------------------------------------------------------------------
 ------
 ------    local Types and Defines
