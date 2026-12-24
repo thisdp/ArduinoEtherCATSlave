@@ -1,5 +1,7 @@
 # ArduinoEtherCATSlave
 
+**English** | [简体中文](README.zh-CN.md)
+
 EtherCAT slave controller **HAL** for Arduino: a chip independent front-end
 (`ArduinoEtherCAT`) plus chip drivers (`HAL/<chip>_HAL`).  Bundled drivers:
 **ASIX AX58100** (SPI PDI) and **Microchip LAN9252** (SPI).
