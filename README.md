@@ -25,22 +25,6 @@ LAN9252_HAL      // chip driver: LAN9252 over SPI (src/HAL/LAN9252_HAL.*)
 - **`AX58100_HAL`** – AX58100 SPI PDI driver.
 - **`LAN9252_HAL`** – Microchip LAN9252 SPI driver (indirect ESC CSR + PRAM FIFO access).
 
-## Layout
-
-`
-ArduinoEtherCAT/
-├── library.properties
-├── keywords.txt
-├── src/
-│   ├── ArduinoEtherCAT.h/.cpp     front-end (ArduinoEtherCAT) + HAL interface
-│   └── HAL/
-│       ├── AX58100_HAL.h/.cpp     AX58100 SPI PDI implementation
-│       └── LAN9252_HAL.h/.cpp     LAN9252 SPI implementation
-└── examples/
-    ├── AX58100_Basic/
-    └── LAN9252_Basic/
-`
-
 ## Install
 
 Copy the `ArduinoEtherCAT` folder into your sketchbook's `libraries`
