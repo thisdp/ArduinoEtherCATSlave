@@ -1,16 +1,21 @@
 /*
- * ArduinoEtherCAT.h - EtherCAT slave controller front-end + HAL interface.
+ * ArduinoEtherCATSlave.h - EtherCAT slave: front-end + HAL interface +
+ *                          Beckhoff SSC protocol-stack lifecycle.
  *
  * Usage:
  *
- *     AEC_AX58100_HAL ax58100;          // chip specific HAL (SPI PDI quirks)
- *     ArduinoEtherCAT esc(ax58100);     // chip independent object the app uses
- *     Board board(esc);
+ *     AX58100_HAL ax58100;                // chip specific HAL (SPI PDI)
+ *     ArduinoEtherCATSlave esc(ax58100);  // the one object the app uses
  *
- * `ArduinoEtherCAT` is a concrete class: it takes any ArduinoEtherCAT_HAL
- * implementation in its constructor and forwards every call to it.  To change
- * the chip, write another HAL class (e.g. AEC_LAN9252_HAL) and replace the
- * first line only; the rest of the application sees the same esc object.
+ *     esc.begin();    // HAL probe + SSC MainInit()
+ *     esc.tick();     // loop(): ECAT_CheckTimer() + MainLoop()
+ *     esc.isr();      // optional: PDI_Isr()
+ *     esc.state();    // AL state (INIT/PREOP/SAFEOP/OP)
+ *
+ * `ArduinoEtherCATSlave` forwards the EtherCAT controller calls to the
+ * ArduinoEtherCAT_HAL passed to its constructor (AX58100_HAL, LAN9252_HAL, ...)
+ * and adds the SSC lifecycle.  To change the chip, replace only the HAL
+ * object; the rest of the application sees the same esc object.
  *
  * The register map (0x0000..0xFFFF), AL states/events and the SII handshake
  * are defined by ETG.1000; their constants live in ArduinoEtherCAT_HAL.
@@ -121,20 +126,44 @@ class ArduinoEtherCAT_HAL {
 };
 
 /* =====================================================================
- *  ArduinoEtherCAT - the object the application uses
+ *  ArduinoEtherCATSlave - the object the application uses
  *
- *  A thin concrete front-end: every call is forwarded to the HAL instance
- *  passed to the constructor.  It is also the instance the C-only SSC bridge
- *  (escbr_*) talks to (see ArduinoEtherCAT::active()).
+ *  Front-end to the HAL passed to the constructor (register access, AL state,
+ *  ...) plus the Beckhoff SSC protocol-stack lifecycle:
+ *
+ *      esc.begin();   // HAL probe + SSC MainInit()
+ *      esc.tick();    // ECAT_CheckTimer() + state callback + MainLoop()
+ *      esc.isr();     // PDI_Isr()  (interrupt context, optional)
+ *      esc.state();   // filtered AL state 1/2/4/8 (0 = unknown)
+ *
+ *  It is also the instance the SSC hardware layer (HW_* in the .cpp) talks to
+ *  through active().
  * ===================================================================== */
-class ArduinoEtherCAT : public ArduinoEtherCAT_HAL {
+class ArduinoEtherCATSlave : public ArduinoEtherCAT_HAL {
  public:
-  explicit ArduinoEtherCAT(ArduinoEtherCAT_HAL &hal);
+  explicit ArduinoEtherCATSlave(ArduinoEtherCAT_HAL &hal);
   ArduinoEtherCAT_HAL &hal() { return *_hal; }
   const ArduinoEtherCAT_HAL &hal() const { return *_hal; }
 
+  /* ---- Beckhoff SSC protocol-stack lifecycle ---- */
+  typedef void (*StateCallback)(uint8_t state, void *ctx);
+
+  /* Probe the HAL, then initialise the SSC stack (MainInit()). */
+  bool begin() override;
+  /* Call once per loop(): SSC timer, state-change callback, MainLoop(). */
+  void tick();
+  /* Call from the PDI interrupt context, if one is used. */
+  void isr();
+  bool started() const { return started_; }
+  /* AL state filtered to INIT/PREOP/SAFEOP/OP; 0 = unknown (e.g. in reset). */
+  uint8_t state() const;
+  void setStateCallback(StateCallback cb, void *ctx = nullptr) {
+    stateCb_ = cb;
+    stateCtx_ = ctx;
+  }
+
+  /* ---- HAL forwarding ---- */
   const char *name() const override { return _hal->name(); }
-  bool begin() override { return _hal->begin(); }
   bool isReady() const override { return _hal->isReady(); }
   void hardReset(uint16_t lowUs = 1000) override { _hal->hardReset(lowUs); }
   bool holdReset(bool assertReset) override { return _hal->holdReset(assertReset); }
@@ -201,13 +230,17 @@ class ArduinoEtherCAT : public ArduinoEtherCAT_HAL {
   }
 
   /* The instance the C-only SSC bridge (escbr_*) talks to.  Set by the
-   * constructor: one ArduinoEtherCAT front-end per system. */
-  static ArduinoEtherCAT *active() { return _active; }
-  static void setActive(ArduinoEtherCAT *esc) { _active = esc; }
+   * constructor: one ArduinoEtherCATSlave front-end per system. */
+  static ArduinoEtherCATSlave *active() { return _active; }
+  static void setActive(ArduinoEtherCATSlave *esc) { _active = esc; }
 
  private:
   ArduinoEtherCAT_HAL *_hal;
-  static ArduinoEtherCAT *_active;
+  bool started_ = false;
+  uint8_t lastState_ = 0xFF;
+  StateCallback stateCb_ = nullptr;
+  void *stateCtx_ = nullptr;
+  static ArduinoEtherCATSlave *_active;
 };
 
 #endif  // ARDUINO_ETHERCAT_H

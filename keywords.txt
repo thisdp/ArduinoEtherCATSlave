@@ -1,7 +1,7 @@
 #######################################
 # Datatypes (KEYWORD1)
 #######################################
-ArduinoEtherCAT	KEYWORD1
+ArduinoEtherCATSlave	KEYWORD1
 ArduinoEtherCAT_HAL	KEYWORD1
 AX58100_HAL	KEYWORD1
 LAN9252_HAL	KEYWORD1

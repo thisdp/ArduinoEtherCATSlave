@@ -2,15 +2,16 @@
 
 [English](README.md) | **简体中文**
 
-面向 Arduino 的 EtherCAT 从站控制器 **HAL**（硬件抽象层）：一个与芯片无关的前端
-（`ArduinoEtherCAT`）加上若干芯片驱动（`HAL/<chip>_HAL`）。内置两个驱动：
-**ASIX AX58100**（SPI PDI）和 **Microchip LAN9252**（SPI）。
+面向 Arduino 的 EtherCAT 从站库：一个与芯片无关的对象 `ArduinoEtherCATSlave`
+集成了控制器前端、**Beckhoff SSC 5.11 协议栈**和芯片 HAL 驱动
+（`HAL/<chip>_HAL`）。内置两个驱动：**ASIX AX58100**（SPI PDI）和
+**Microchip LAN9252**（SPI）。
 
 ## 分层
 
 ```
 AX58100_HAL ax58100;              // 芯片 HAL 对象（先构造）
-ArduinoEtherCAT esc(ax58100);     // 应用使用的对象
+ArduinoEtherCATSlave esc(ax58100);     // 应用使用的对象
         │  所有调用都转发给它
         ▼
 ArduinoEtherCAT_HAL               // 抽象接口（纯虚函数）
@@ -19,8 +20,10 @@ AX58100_HAL      // 芯片驱动：AX58100，SPI 接口（src/HAL/AX58100_HAL.*�
 LAN9252_HAL      // 芯片驱动：LAN9252，SPI 接口（src/HAL/LAN9252_HAL.*）
 ```
 
-- **`ArduinoEtherCAT`** —— 具体的前端类。构造函数接收一个 `ArduinoEtherCAT_HAL&`，
-  所有方法都转发给它。上层代码从不直接提到某个芯片。
+- **`ArduinoEtherCATSlave`** —— 应用使用的对象。构造函数接收一个 `ArduinoEtherCAT_HAL&`，
+  把控制器调用转发给它，并提供 SSC 生命周期：`begin()`（HAL 探测 + `MainInit()`）、
+  `tick()`（`ECAT_CheckTimer()` + `MainLoop()`）、`isr()`（`PDI_Isr()`）、`state()`
+  和 AL 状态变化回调。上层代码从不直接提到某个芯片。
 - **`ArduinoEtherCAT_HAL`** —— 芯片驱动实现的接口：寄存器 / DPRAM 访问、AL 状态与事件、
   DC 时间、SII EEPROM 握手、诊断。ETG.1000 的常量（`ST_*`、`EV_*`、`REG_*`）也在这里。
 - **`AX58100_HAL`** —— AX58100 SPI PDI 驱动。
@@ -34,10 +37,10 @@ LAN9252_HAL      // 芯片驱动：LAN9252，SPI 接口（src/HAL/LAN9252_HAL.*�
 ## 快速使用
 
 `AX58100_HAL` 有三种配置方式。无论哪种，都是**先声明 HAL 对象，再包进
-`ArduinoEtherCAT`** —— 后者才是应用使用的对象。
+`ArduinoEtherCATSlave`** —— 后者才是应用使用的对象。
 
 ```cpp
-#include <ArduinoEtherCAT.h>
+#include <ArduinoEtherCATSlave.h>
 #include <HAL/AX58100_HAL.h>
 ```
 
@@ -58,7 +61,7 @@ static AX58100_HAL::Config makeConfig() {
 }
 
 AX58100_HAL ax58100{makeConfig()};     // ① 先声明 HAL 对象
-ArduinoEtherCAT esc(ax58100);         // ② 再构造 EtherCAT 对象
+ArduinoEtherCATSlave esc(ax58100);         // ② 再构造 EtherCAT 对象
 ```
 
 ### 2. 引脚列表
@@ -67,14 +70,14 @@ ArduinoEtherCAT esc(ax58100);         // ② 再构造 EtherCAT 对象
 // bus, SCK, MOSI, MISO, CS,
 //      [IRQ, SYNC0, SYNC1, RSTn, EEP_DONE] = -1, [clockHz] = 4000000
 AX58100_HAL ax58100(&SPI, 5, 21, 20, 22, 7, 10, 9, 4, 13, 4000000);
-ArduinoEtherCAT esc(ax58100);
+ArduinoEtherCATSlave esc(ax58100);
 ```
 
 ### 3. 默认构造，`begin()` 之前再配置
 
 ```cpp
 AX58100_HAL ax58100;            // 暂时没有接线信息
-ArduinoEtherCAT esc(ax58100);
+ArduinoEtherCATSlave esc(ax58100);
 
 void setup() {
   ax58100.config(&SPI, 5, 21, 20, 22, 7, 10, 9, 4, 13, 4000000);
@@ -92,8 +95,13 @@ void setup() {
 `read8/16/32`、`writeBlock`、`alStatus()`、`alState()`、`dlStatus()`、
 `linkUp(port)`、`systemTime()` 等等。
 
-上层（EtherCAT 协议栈、PDO 映射、状态机）仍在你自己的代码里 —— 这个库只抽象
-从站控制器的硬件。
+`esc.begin()` 会探测 AX58100（自动试 SPI 模式）然后执行 SSC 的 `MainInit()`。
+在 `loop()` 里调用 `esc.tick()` —— 它负责 SSC 定时器、状态变化回调以及 `MainLoop()`；
+`esc.isr()` 是可选的 中断入口（`PDI_Isr()`）。
+
+库里带了 Beckhoff SSC 5.11 协议栈（`src/ssc/`）、CiA402 应用钩子
+（`src/bldc_app.c`）和胶水（`src/ArduinoEtherCATSlave.cpp`：SSC 生命周期 + `HW_*`
+硬件层）。你的 sketch 只需要和 `esc` 打交道。
 
 ## 增加其他芯片
 
@@ -102,7 +110,7 @@ void setup() {
 
 ```cpp
 LAN9252_HAL lan9252{...};   // 见内置的 LAN9252 驱动
-ArduinoEtherCAT esc(lan9252);
+ArduinoEtherCATSlave esc(lan9252);
 ```
 
 其余代码不用改。
@@ -112,6 +120,7 @@ ArduinoEtherCAT esc(lan9252);
 | 组 | 方法 |
 | --- | --- |
 | 生命周期 | `begin()`、`isReady()`、`hardReset()`、`holdReset()`、`resetAvailable()` |
+| SSC 协议栈 | `tick()`、`isr()`、`started()`、`state()`、`setStateCallback()` |
 | 寄存器 / DPRAM | `read8/16/32`、`readBlock`、`write8/16/32`、`writeBlock` |
 | AL 状态 | `alControl`、`alStatus`、`alStatusCode`、`alState`、`stateName` |
 | 链路 | `dlStatus()`、`linkUp(port)` |
@@ -120,8 +129,8 @@ ArduinoEtherCAT esc(lan9252);
 | SII EEPROM | `eepromReady`、`waitEepromReady`、`eepromOfferedToPdi`、`eepromAcquire`/`Release`、`eepromReadWord(s)` |
 | 诊断 | `name()`、`printInfo(Stream&)`、`ramTest()` |
 
-`ArduinoEtherCAT::active()` 返回当前的前端实例（工程里纯 C 的 SSC 硬件层通过
-`escbr_*` 桥接使用它）。
+`ArduinoEtherCATSlave::active()` 返回当前实例（`src/ArduinoEtherCATSlave.cpp` 里的
+`HW_*` SSC 硬件层函数会用它）。
 
 ## LAN9252_HAL 说明
 

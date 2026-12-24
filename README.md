@@ -2,15 +2,16 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-EtherCAT slave controller **HAL** for Arduino: a chip independent front-end
-(`ArduinoEtherCAT`) plus chip drivers (`HAL/<chip>_HAL`).  Bundled drivers:
-**ASIX AX58100** (SPI PDI) and **Microchip LAN9252** (SPI).
+EtherCAT slave library for Arduino: one chip independent object,
+`ArduinoEtherCATSlave`, combines the controller front-end, the **Beckhoff SSC
+5.11 protocol stack** and the chip HAL drivers (`HAL/<chip>_HAL`).  Bundled
+drivers: **ASIX AX58100** (SPI PDI) and **Microchip LAN9252** (SPI).
 
 ## Layering
 
 ```
 AX58100_HAL ax58100;            // chip driver (constructed first)
-ArduinoEtherCAT esc(ax58100);     // what the application uses
+ArduinoEtherCATSlave esc(ax58100);     // what the application uses
         │  forwards every call
         ▼
 ArduinoEtherCAT_HAL               // abstract interface (pure virtual)
@@ -19,9 +20,12 @@ AX58100_HAL      // chip driver: AX58100 over SPI (src/HAL/AX58100_HAL.*)
 LAN9252_HAL      // chip driver: LAN9252 over SPI (src/HAL/LAN9252_HAL.*)
 ```
 
-- **`ArduinoEtherCAT`** – concrete front-end.  It takes an
-  `ArduinoEtherCAT_HAL&` in its constructor and forwards all methods to it.
-  Code above this line never names a chip.
+- **`ArduinoEtherCATSlave`** – the object the application uses.  It takes an
+  `ArduinoEtherCAT_HAL&` in its constructor, forwards the controller calls to
+  it, and provides the SSC lifecycle: `begin()` (HAL probe + `MainInit()`),
+  `tick()` (`ECAT_CheckTimer()` + `MainLoop()`), `isr()` (`PDI_Isr()`),
+  `state()` and the AL state-change callback.  Code above this line never
+  names a chip.
 - **`ArduinoEtherCAT_HAL`** – the interface a chip driver implements:
   register / DPRAM access, AL state and events, DC time, SII EEPROM handshake,
   diagnostics.  ETG.1000 constants (`ST_*`, `EV_*`, `REG_*`) live here.
@@ -36,11 +40,11 @@ directory (or install the zip through the Library Manager).
 ## Minimal usage
 
 `AX58100_HAL` can be configured in three ways.  In every case declare the HAL
-object first, then wrap it in `ArduinoEtherCAT` — that is the object the
+object first, then wrap it in `ArduinoEtherCATSlave` — that is the object the
 application uses.
 
 ```cpp
-#include <ArduinoEtherCAT.h>
+#include <ArduinoEtherCATSlave.h>
 #include <HAL/AX58100_HAL.h>
 ```
 
@@ -61,7 +65,7 @@ static AX58100_HAL::Config makeConfig() {
 }
 
 AX58100_HAL ax58100{makeConfig()};     // 1) the HAL object first ...
-ArduinoEtherCAT esc(ax58100);         // 2) ... then the EtherCAT object
+ArduinoEtherCATSlave esc(ax58100);         // 2) ... then the EtherCAT object
 ```
 
 ### 2. Pin list
@@ -70,14 +74,14 @@ ArduinoEtherCAT esc(ax58100);         // 2) ... then the EtherCAT object
 // bus, SCK, MOSI, MISO, CS,
 //      [IRQ, SYNC0, SYNC1, RSTn, EEP_DONE] = -1, [clockHz] = 4000000
 AX58100_HAL ax58100(&SPI, 5, 21, 20, 22, 7, 10, 9, 4, 13, 4000000);
-ArduinoEtherCAT esc(ax58100);
+ArduinoEtherCATSlave esc(ax58100);
 ```
 
 ### 3. Default construct, configure before `begin()`
 
 ```cpp
 AX58100_HAL ax58100;            // no wiring yet
-ArduinoEtherCAT esc(ax58100);
+ArduinoEtherCATSlave esc(ax58100);
 
 void setup() {
   ax58100.config(&SPI, 5, 21, 20, 22, 7, 10, 9, 4, 13, 4000000);
@@ -91,12 +95,15 @@ All three end up as an `AX58100_HAL::Config`; the pin-list forms use the order
 **SCK, MOSI, MISO, CS, IRQ, SYNC0, SYNC1, RSTn, EEP_DONE, clockHz** with the
 optional ones defaulting to -1 (not wired).  Call `config()` before `esc.begin()`.
 
-`esc.begin()` probes the AX58100 (SPI mode auto-detect), then all the generic
-methods are available: `read8/16/32`, `writeBlock`, `alStatus()`, `alState()`,
-`dlStatus()`, `linkUp(port)`, `systemTime()`, etc.
+`esc.begin()` probes the AX58100 (SPI mode auto-detect) and then runs the SSC
+`MainInit()`.  Call `esc.tick()` from `loop()` — it services the SSC timer,
+notifies state changes and runs `MainLoop()`; `esc.isr()` is the optional
+interrupt entry (`PDI_Isr()`).
 
-The layer above (your EtherCAT stack, PDO mapping, state machine) stays on
-your side — this library only abstracts the slave controller hardware.
+The library ships the Beckhoff SSC 5.11 stack (`src/ssc/`), the CiA402
+application hooks (`src/bldc_app.c`) and the glue (`src/ArduinoEtherCATSlave.cpp`:
+SSC lifecycle + the `HW_*` hardware layer).  Your sketch only deals with the
+`esc` object.
 
 ## Adding another chip
 
@@ -106,7 +113,7 @@ HAL:
 
 ```cpp
 LAN9252_HAL lan9252{...};   // see the bundled LAN9252 driver
-ArduinoEtherCAT esc(lan9252);
+ArduinoEtherCATSlave esc(lan9252);
 ```
 
 Nothing else changes.
@@ -116,6 +123,7 @@ Nothing else changes.
 | Group | Methods |
 | --- | --- |
 | lifecycle | `begin()`, `isReady()`, `hardReset()`, `holdReset()`, `resetAvailable()` |
+| SSC stack | `tick()`, `isr()`, `started()`, `state()`, `setStateCallback()` |
 | register / DPRAM | `read8/16/32`, `readBlock`, `write8/16/32`, `writeBlock` |
 | AL state | `alControl`, `alStatus`, `alStatusCode`, `alState`, `stateName` |
 | link | `dlStatus()`, `linkUp(port)` |
@@ -124,8 +132,8 @@ Nothing else changes.
 | SII EEPROM | `eepromReady`, `waitEepromReady`, `eepromOfferedToPdi`, `eepromAcquire`/`Release`, `eepromReadWord(s)` |
 | diagnostics | `name()`, `printInfo(Stream&)`, `ramTest()` |
 
-`ArduinoEtherCAT::active()` returns the front-end instance (used by C-only
-SSC hardware layers through the project's `escbr_*` bridge).
+`ArduinoEtherCATSlave::active()` returns the current instance (used by the SSC
+hardware layer `HW_*` functions in `src/ArduinoEtherCATSlave.cpp`).
 
 ## LAN9252_HAL notes
 

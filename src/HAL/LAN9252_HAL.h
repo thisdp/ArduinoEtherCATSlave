@@ -32,7 +32,7 @@
 
 #include <Arduino.h>
 #include <SPI.h>
-#include "../ArduinoEtherCAT.h"
+#include "../ArduinoEtherCATSlave.h"
 
 #ifndef IRAM_ATTR
 #define IRAM_ATTR

@@ -4,7 +4,7 @@
  *
  * Adjust the pin numbers in makeConfig() to match your wiring.
  */
-#include <ArduinoEtherCAT.h>
+#include <ArduinoEtherCATSlave.h>
 #include <HAL/LAN9252_HAL.h>
 
 static LAN9252_HAL::Config makeConfig() {
@@ -21,7 +21,7 @@ static LAN9252_HAL::Config makeConfig() {
 }
 
 static LAN9252_HAL lan9252{makeConfig()};
-ArduinoEtherCAT esc(lan9252);
+ArduinoEtherCATSlave esc(lan9252);
 
 void setup() {
   Serial.begin(115200);
@@ -39,7 +39,7 @@ void loop() {
   if (millis() - last >= 1000) {
     last = millis();
     Serial.printf("AL=%s code=0x%04X link p0/p1=%d/%d\n",
-                  ArduinoEtherCAT::stateName(esc.alState()), esc.alStatusCode(),
+                  ArduinoEtherCATSlave::stateName(esc.alState()), esc.alStatusCode(),
                   esc.linkUp(0), esc.linkUp(1));
   }
 }
