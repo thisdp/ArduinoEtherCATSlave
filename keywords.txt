@@ -1,0 +1,55 @@
+#######################################
+# Datatypes (KEYWORD1)
+#######################################
+ArduinoEtherCAT	KEYWORD1
+ArduinoEtherCAT_HAL	KEYWORD1
+AX58100_HAL	KEYWORD1
+LAN9252_HAL	KEYWORD1
+
+#######################################
+# Methods and Functions (KEYWORD2)
+#######################################
+begin	KEYWORD2
+config	KEYWORD2
+isReady	KEYWORD2
+hardReset	KEYWORD2
+holdReset	KEYWORD2
+resetAvailable	KEYWORD2
+read8	KEYWORD2
+read16	KEYWORD2
+read32	KEYWORD2
+readBlock	KEYWORD2
+write8	KEYWORD2
+write16	KEYWORD2
+write32	KEYWORD2
+writeBlock	KEYWORD2
+alControl	KEYWORD2
+alStatus	KEYWORD2
+alStatusCode	KEYWORD2
+alState	KEYWORD2
+dlStatus	KEYWORD2
+linkUp	KEYWORD2
+attachEventCallback	KEYWORD2
+enableAlEventIrq	KEYWORD2
+disableAlEventIrq	KEYWORD2
+alEventMask	KEYWORD2
+alEvent	KEYWORD2
+poll	KEYWORD2
+irqCount	KEYWORD2
+sync0Count	KEYWORD2
+sync1Count	KEYWORD2
+systemTime	KEYWORD2
+dcStatus	KEYWORD2
+eepromReady	KEYWORD2
+waitEepromReady	KEYWORD2
+eepromDoneLevel	KEYWORD2
+eepromOfferedToPdi	KEYWORD2
+eepromAcquire	KEYWORD2
+eepromRelease	KEYWORD2
+eepromReadWord	KEYWORD2
+eepromReadWords	KEYWORD2
+printInfo	KEYWORD2
+ramTest	KEYWORD2
+active	KEYWORD2
+stateName	KEYWORD2
+name	KEYWORD2
